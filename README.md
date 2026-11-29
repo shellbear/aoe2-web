@@ -17,7 +17,7 @@ in your browser, and takes your own copy for the full game.
 
 | | | |
 |---|---|---|
-| ![The start of a game](docs/images/game.png) | ![A town in winter](docs/images/feudal.png) | ![The technology tree](docs/images/techtree.png) |
+| ![The main menu](docs/images/menu.png) | ![The start of a game](docs/images/game.png) | ![A town in winter](docs/images/feudal.png) |
 
 *The browser build running with a player's own copy of the game. The game
 and its art are Microsoft's; the pictures are here to show what the code
