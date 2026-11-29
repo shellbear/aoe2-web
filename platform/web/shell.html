@@ -51,7 +51,7 @@
   #log { white-space: pre-wrap; color: var(--dim); max-height: 40vh; overflow: auto; }
   #status-row { display: flex; gap: 16px; align-items: baseline; margin: 12px 0 8px; }
   #status-row #status { margin: 0; }
-  #debug-toggle, #fullscreen-toggle { background: none; border: 0; padding: 0; color: var(--dim); font: inherit;
+  #debug-toggle, #fullscreen-toggle, #capture-toggle { background: none; border: 0; padding: 0; color: var(--dim); font: inherit;
                   text-decoration: underline; cursor: pointer; }
   #fullscreen-toggle { margin-left: auto; }
 
@@ -100,7 +100,8 @@
     <!-- The developer's panel (the launcher's form and the log): hidden
          unless asked for (this button, the ` key, ?debug=1), and opened by
          itself when the program stops, to show why. -->
-    <button id="fullscreen-toggle" type="button" title="The game on the whole screen (Escape, held, leaves it)" hidden>Full screen</button>
+    <button id="fullscreen-toggle" type="button" title="The game on the whole screen, the pointer kept inside it (Escape, held, leaves it)" hidden>Full screen</button>
+    <button id="capture-toggle" type="button" title="The pointer is kept inside the game from the first click in it, so the map scrolls at its edges and the pointer never reaches the Dock or the browser's bars. Escape lets it go; a click in the game takes it back." hidden>Capture mouse</button>
     <button id="debug-toggle" type="button" title="Show or hide the log (` key)">Show log</button>
   </div>
   <div id="debug" hidden>
@@ -146,6 +147,41 @@
   }
   new MutationObserver(setAspect).observe(stageCanvas, { attributes: true, attributeFilter: ['width', 'height'] });
   setAspect();
+  // The pointer kept inside the game (the game's code holds it and draws
+  // it: Module.capturePointer, platform/web/window.cpp): always in full
+  // screen, where the game's edges are the screen's and the system's Dock
+  // and the browser's bars answer the pointer there; in the page too
+  // unless the player turns it off (the link beside Full screen, the
+  // choice kept in this browser). A browser gives a page the pointer on a
+  // click only: the first click in the game takes it. Escape lets the
+  // pointer go, by the browser's rule; a click in the game takes it back.
+  const captureToggle = document.getElementById('capture-toggle');
+  let captureChosen = true;
+  try {
+    captureChosen = localStorage.getItem('capture-mouse') !== '0';
+  } catch (error) { /* no storage: the default */ }
+  const wantPointer = (wanted) => {
+    Module.pointerWanted = wanted;
+    if (Module.capturePointer)
+      Module.capturePointer(wanted);
+  };
+  if (stageCanvas.requestPointerLock) {
+    captureToggle.hidden = false;
+    captureToggle.textContent = captureChosen ? 'Stop capturing mouse' : 'Capture mouse';
+    captureToggle.addEventListener('click', () => {
+      captureChosen = !captureChosen;
+      captureToggle.textContent = captureChosen ? 'Stop capturing mouse' : 'Capture mouse';
+      try {
+        localStorage.setItem('capture-mouse', captureChosen ? '1' : '0');
+      } catch (error) { /* not kept */ }
+      wantPointer(captureChosen);
+      stageCanvas.focus();
+    });
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement)
+        wantPointer(captureChosen);
+    });
+  }
   const fullscreenToggle = document.getElementById('fullscreen-toggle');
   if (document.documentElement.requestFullscreen) {
     fullscreenToggle.hidden = false;
@@ -154,6 +190,8 @@
         if (navigator.keyboard && navigator.keyboard.lock)
           navigator.keyboard.lock(['Escape']).catch(() => {});
         stageCanvas.focus();
+        if (stageCanvas.requestPointerLock)
+          wantPointer(true);
       }).catch(() => {});
     });
   }
@@ -227,6 +265,7 @@
     if (startGame.done)
       return;
     startGame.done = true;
+    Module.pointerWanted = captureChosen && !!stageCanvas.requestPointerLock;
     document.getElementById('game').hidden = false;
     let afterStart = () => {};
     try {

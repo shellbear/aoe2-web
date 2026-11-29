@@ -315,10 +315,16 @@ async function watchOwnSign(Module, urlOf, pick, more = {}) {
   let menuTop = false, swallow = false;
   Module.onMainMenu = (top) => { menuTop = top; };
   const canvas = document.getElementById('canvas');
+  // The pointer's place in the canvas's pixels: the game's code keeps it
+  // while the canvas holds the pointer (Module.pointerPlace, window.cpp),
+  // when the event's own place is where the pointer was taken.
   const placeAt = (event) => {
     const box = canvas.getBoundingClientRect();
-    const x = (event.clientX - box.left) * canvas.width / box.width - Math.max(0, (canvas.width - 1366) / 2);
-    const y = (event.clientY - box.top) * canvas.height / box.height - Math.max(0, (canvas.height - 768) / 2);
+    const held = Module.pointerPlace ? Module.pointerPlace(event) : null;
+    const x = (held ? held[0] : (event.clientX - box.left) * canvas.width / box.width)
+      - Math.max(0, (canvas.width - 1366) / 2);
+    const y = (held ? held[1] : (event.clientY - box.top) * canvas.height / box.height)
+      - Math.max(0, (canvas.height - 768) / 2);
     return places.find(({ rect }) => x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height);
   };
   canvas.addEventListener('mousedown', (event) => {
@@ -328,6 +334,9 @@ async function watchOwnSign(Module, urlOf, pick, more = {}) {
     event.stopImmediatePropagation();
     event.preventDefault();
     swallow = true;
+    // A sign opens a page or a folder's dialog: the pointer is let go first.
+    if (Module.capturePointer)
+      Module.capturePointer(false);
     place.click();
   }, true);
   canvas.addEventListener('mouseup', (event) => {

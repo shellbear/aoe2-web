@@ -482,6 +482,10 @@ addToLibrary({
             var canvas = Module['canvas'];
             if (canvas && canvas.style)
                 canvas.style.cursor = WebGL.cursorShown ? (WebGL.cursor || 'default') : 'none';
+            // The same picture for the pointer the page draws while the
+            // canvas holds it (window.cpp, WebListen).
+            if (typeof Module['pointerLook'] === 'function')
+                Module['pointerLook']();
         },
     },
 
@@ -850,7 +854,9 @@ addToLibrary({
                 }
             }
             context.putImageData(image, 0, 0);
-            WebGL.cursor = 'url(' + picture.toDataURL() + ') ' + hotX + ' ' + hotY + ', default';
+            var address = picture.toDataURL();
+            WebGL.cursor = 'url(' + address + ') ' + hotX + ' ' + hotY + ', default';
+            Module['cursorPicture'] = [address, hotX, hotY];
             WebGL.cursorBytes = bytes;
             WebGL.cursorHot = hotX + ',' + hotY;
         }

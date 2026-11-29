@@ -452,6 +452,8 @@ EM_JS(void, WebSetCanvasCursor, (int arrow), {
     var canvas = Module['canvas'];
     if (canvas && canvas.style)
         canvas.style.cursor = arrow ? 'default' : 'none';
+    if (typeof Module['pointerLook'] === 'function')
+        Module['pointerLook']();
 });
 
 ATOM WINAPI RegisterClassW(const WNDCLASSW *windowClass)
@@ -1361,6 +1363,18 @@ extern "C" EMSCRIPTEN_KEEPALIVE void WebInput(UINT message, WPARAM wParam, LPARA
 // Sets up the canvas's listeners: the mouse in the canvas's own pixels (the
 // page may show it scaled), the keys as Windows' virtual-key codes (the
 // browser's keyCode), and the focus.
+//
+// The pointer held (the browser's pointer lock; Module.capturePointer, asked
+// for by the page: unless the player turns it off there): Windows stops the
+// pointer at the screen's edge, where the game scrolls its map; a browser's
+// goes on, to the system's Dock or the browser's own bars. Held, the
+// browser hides its pointer and gives its movements only: the place is kept
+// here, in the canvas's pixels and stopped at its edges, the game hears of
+// that place, and the pointer's picture (the device's cursor, or an arrow)
+// is drawn there by an element over the page. Escape lets it go (the
+// browser's rule); with Module.pointerWanted a press on the canvas takes it
+// back. Module.pointerPlace(event) gives the place either way, for the
+// page's own clicks on the canvas (demo/source.js).
 EM_JS(void, WebListen, (void), {
     var canvas = Module['canvas'];
     if (!canvas || canvas.webListening)
@@ -1374,23 +1388,121 @@ EM_JS(void, WebListen, (void), {
             return;
         Module['_WebInput'](message, wParam, lParam, character || 0);
     };
+    var held = false;       // the canvas holds the pointer
+    var at = [0, 0];        // the pointer's place, in the canvas's pixels
+    var mark = null;        // the element that shows the pointer while it is held
+    var arrow = null;       // the arrow's picture, drawn once
     var position = function (event) {
-        var box = canvas.getBoundingClientRect();
-        var x = Math.round((event.clientX - box.left) * canvas.width / box.width);
-        var y = Math.round((event.clientY - box.top) * canvas.height / box.height);
-        x = Math.max(0, Math.min(canvas.width - 1, x));
-        y = Math.max(0, Math.min(canvas.height - 1, y));
+        if (!held) {
+            var box = canvas.getBoundingClientRect();
+            at[0] = (event.clientX - box.left) * canvas.width / box.width;
+            at[1] = (event.clientY - box.top) * canvas.height / box.height;
+        }
+        var x = Math.max(0, Math.min(canvas.width - 1, Math.round(at[0])));
+        var y = Math.max(0, Math.min(canvas.height - 1, Math.round(at[1])));
         return (x & 0xffff) | ((y & 0xffff) << 16);
     };
+    var drawArrow = function () {
+        var picture = document.createElement('canvas');
+        picture.width = 16;
+        picture.height = 24;
+        var pen = picture.getContext('2d');
+        pen.beginPath();
+        pen.moveTo(1.5, 1.5);
+        pen.lineTo(1.5, 18.5);
+        pen.lineTo(5.7, 14.6);
+        pen.lineTo(8.6, 21.2);
+        pen.lineTo(11.2, 20.1);
+        pen.lineTo(8.3, 13.6);
+        pen.lineTo(14, 13.6);
+        pen.closePath();
+        pen.fillStyle = 'white';
+        pen.fill();
+        pen.strokeStyle = 'black';
+        pen.lineWidth = 1.2;
+        pen.stroke();
+        return picture.toDataURL();
+    };
+    // The held pointer's picture at its place: what the canvas's cursor
+    // would be (none, the device's picture with its hot spot as webgl.js
+    // keeps it in Module.cursorPicture, or the arrow), at the cursor's own
+    // size, which the page's scale of the canvas does not change.
+    var drawMark = function () {
+        if (!mark) {
+            if (!held)
+                return;
+            mark = document.createElement('img');
+            mark.id = 'pointer';
+            mark.alt = '';
+            mark.style.cssText = 'position:fixed;left:0;top:0;z-index:50;pointer-events:none;display:none';
+            document.body.appendChild(mark);
+        }
+        var look = canvas.style.cursor || 'default';
+        if (!held || look === 'none') {
+            mark.style.display = 'none';
+            return;
+        }
+        var device = look.indexOf('url(') === 0 ? Module['cursorPicture'] : null;
+        var source = device ? device[0] : (arrow || (arrow = drawArrow()));
+        if (mark.webSource !== source) {
+            mark.webSource = source;
+            mark.src = source;
+        }
+        var box = canvas.getBoundingClientRect();
+        var x = box.left + at[0] * box.width / canvas.width - (device ? device[1] : 1);
+        var y = box.top + at[1] * box.height / canvas.height - (device ? device[2] : 1);
+        mark.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)';
+        mark.style.display = 'block';
+    };
+    Module['pointerLook'] = drawMark;
+    Module['pointerPlace'] = function (event) {
+        var place = position(event);
+        return [place & 0xffff, place >>> 16];
+    };
+    Module['capturePointer'] = function (on) {
+        if (on === false) {
+            if (document.pointerLockElement === canvas)
+                document.exitPointerLock();
+            return;
+        }
+        if (document.pointerLockElement === canvas || !canvas.requestPointerLock)
+            return;
+        try {
+            var asked = canvas.requestPointerLock();
+            if (asked && asked.catch)
+                asked.catch(function () {});
+        } catch (error) {
+        }
+    };
+    document.addEventListener('pointerlockchange', function () {
+        held = document.pointerLockElement === canvas;
+        at[0] = Math.max(0, Math.min(canvas.width - 1, at[0]));
+        at[1] = Math.max(0, Math.min(canvas.height - 1, at[1]));
+        drawMark();
+        if (typeof Module['onPointerCapture'] === 'function')
+            Module['onPointerCapture'](held);
+    });
+    window.addEventListener('resize', drawMark);
+    document.addEventListener('fullscreenchange', drawMark);
     var buttons = function (event) {
         return (event.buttons & 1 ? 0x1 : 0) | (event.buttons & 2 ? 0x2 : 0) | (event.buttons & 4 ? 0x10 : 0)
                | (event.shiftKey ? 0x4 : 0) | (event.ctrlKey ? 0x8 : 0);
     };
     var down = [0x0201, 0x0207, 0x0204];
     var up = [0x0202, 0x0208, 0x0205];
-    canvas.addEventListener('mousemove', function (event) { send(0x0200, buttons(event), position(event)); });
+    canvas.addEventListener('mousemove', function (event) {
+        if (held) {
+            var box = canvas.getBoundingClientRect();
+            at[0] = Math.max(0, Math.min(canvas.width - 1, at[0] + event.movementX * canvas.width / box.width));
+            at[1] = Math.max(0, Math.min(canvas.height - 1, at[1] + event.movementY * canvas.height / box.height));
+            drawMark();
+        }
+        send(0x0200, buttons(event), position(event));
+    });
     canvas.addEventListener('mousedown', function (event) {
         canvas.focus();
+        if (Module['pointerWanted'] && !held && !Module['webStopped'])
+            Module['capturePointer']();
         if (event.button < 3)
             send(down[event.button], buttons(event), position(event));
         event.preventDefault();
