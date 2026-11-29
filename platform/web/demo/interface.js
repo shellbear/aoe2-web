@@ -380,5 +380,10 @@ export async function convert(input) {
     out.set(`_common/slp/${name}.slp`,
             encodeSlp32(order.map((i) => [i === null ? picture(1, 1) : frames[i], 0, 0])));
   }
+  // The menus' small buttons (btnmain: a list's arrow, a check box and its
+  // mark, the scroll bars' ends): the trial's own picture 52064, which has
+  // HD's seventeen frames at HD's sizes, as it is.
+  const buttons = files.get("52064.slp");
+  if (buttons) out.set("_common/slp/btnmain.slp", buttons);
   return out;
 }

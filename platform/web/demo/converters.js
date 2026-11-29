@@ -19,7 +19,7 @@
 // source code sign (menuart.js, for a site that names its source's address);
 // 5: the sign painted as the menu's own are (shaded, with a dark edge);
 // 6: our own sentence after the About dialog's notice (strings.js).
-export const DEMO_VERSION = 7;
+export const DEMO_VERSION = 8;
 
 export const CONVERTERS = ["./data.js", "./strings.js", "./terrain.js", "./interface.js", "./menuart.js"];
 
