@@ -11,3 +11,4 @@ __pycache__/
 
 # The mark of the script that wrote this copy.
 .public-copy
+/.wrangler/
