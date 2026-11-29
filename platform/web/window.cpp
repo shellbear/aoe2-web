@@ -1423,10 +1423,20 @@ EM_JS(void, WebListen, (void), {
         pen.stroke();
         return picture.toDataURL();
     };
-    // The held pointer's picture at its place: what the canvas's cursor
-    // would be (none, the device's picture with its hot spot as webgl.js
-    // keeps it in Module.cursorPicture, or the arrow), at the cursor's own
-    // size, which the page's scale of the canvas does not change.
+    // The pointer's picture, as [its address, its hot spot's x and y]: what
+    // the canvas's cursor is (the device's picture as webgl.js keeps it in
+    // Module.cursorPicture, or the arrow); null when the canvas shows none.
+    var pointerPicture = function () {
+        var look = canvas.style.cursor || 'default';
+        if (look === 'none')
+            return null;
+        var device = look.indexOf('url(') === 0 ? Module['cursorPicture'] : null;
+        return device || [arrow || (arrow = drawArrow()), 1, 1];
+    };
+    Module['pointerPicture'] = pointerPicture;
+    Module['pointerHeld'] = function () { return held; };
+    // The held pointer's picture at its place, at the cursor's own size,
+    // which the page's scale of the canvas does not change.
     var drawMark = function () {
         if (!mark) {
             if (!held)
@@ -1437,20 +1447,18 @@ EM_JS(void, WebListen, (void), {
             mark.style.cssText = 'position:fixed;left:0;top:0;z-index:50;pointer-events:none;display:none';
             document.body.appendChild(mark);
         }
-        var look = canvas.style.cursor || 'default';
-        if (!held || look === 'none') {
+        var look = held ? pointerPicture() : null;
+        if (!look) {
             mark.style.display = 'none';
             return;
         }
-        var device = look.indexOf('url(') === 0 ? Module['cursorPicture'] : null;
-        var source = device ? device[0] : (arrow || (arrow = drawArrow()));
-        if (mark.webSource !== source) {
-            mark.webSource = source;
-            mark.src = source;
+        if (mark.webSource !== look[0]) {
+            mark.webSource = look[0];
+            mark.src = look[0];
         }
         var box = canvas.getBoundingClientRect();
-        var x = box.left + at[0] * box.width / canvas.width - (device ? device[1] : 1);
-        var y = box.top + at[1] * box.height / canvas.height - (device ? device[2] : 1);
+        var x = box.left + at[0] * box.width / canvas.width - look[1];
+        var y = box.top + at[1] * box.height / canvas.height - look[2];
         mark.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)';
         mark.style.display = 'block';
     };

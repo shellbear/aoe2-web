@@ -826,6 +826,10 @@ addToLibrary({
         gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0);
         gl.disableVertexAttribArray(1);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        // The frame is on the canvas until the page next paints: the
+        // page's recorder (demo/record.js) copies it now.
+        if (typeof Module['afterPresent'] === 'function')
+            Module['afterPresent']();
     },
 
     // The device's cursor (IDirect3DDevice9::SetCursorProperties): the

@@ -51,7 +51,7 @@
   #log { white-space: pre-wrap; color: var(--dim); max-height: 40vh; overflow: auto; }
   #status-row { display: flex; gap: 16px; align-items: baseline; margin: 12px 0 8px; }
   #status-row #status { margin: 0; }
-  #debug-toggle, #fullscreen-toggle, #capture-toggle { background: none; border: 0; padding: 0; color: var(--dim); font: inherit;
+  #debug-toggle, #fullscreen-toggle, #capture-toggle, #record-game, #record-window { background: none; border: 0; padding: 0; color: var(--dim); font: inherit;
                   text-decoration: underline; cursor: pointer; }
   #fullscreen-toggle { margin-left: auto; }
 
@@ -102,6 +102,8 @@
          itself when the program stops, to show why. -->
     <button id="fullscreen-toggle" type="button" title="The game on the whole screen, the pointer kept inside it (Escape, held, leaves it)" hidden>Full screen</button>
     <button id="capture-toggle" type="button" title="The pointer is kept inside the game from the first click in it, so the map scrolls at its edges and the pointer never reaches the Dock or the browser's bars. Escape lets it go; a click in the game takes it back." hidden>Capture mouse</button>
+    <button id="record-game" type="button" title="Records a video of the game alone, with its sound, and saves it as a file when stopped" hidden>Record game</button>
+    <button id="record-window" type="button" title="Records a video of the window (or tab, or screen) you pick, with the game's sound, and saves it as a file when stopped" hidden>Record window</button>
     <button id="debug-toggle" type="button" title="Show or hide the log (` key)">Show log</button>
   </div>
   <div id="debug" hidden>
@@ -181,6 +183,80 @@
       if (!document.fullscreenElement)
         wantPointer(captureChosen);
     });
+  }
+  // The recorder (demo/record.js), in a browser where the page was once
+  // asked for with ?record (?record=0 takes it away again; the word leaves
+  // the address at once, for a recording that shows the address): a video
+  // of the game alone, or of what the browser shares, with the game's
+  // sound; saved as a file when stopped. While a window is recorded the
+  // page shows nothing of the recorder: the browser's own "Stop sharing"
+  // ends it, or Ctrl+Alt+R.
+  let recordAsked = false;
+  try {
+    const asked = new URLSearchParams(location.search);
+    if (asked.has('record')) {
+      if (asked.get('record') === '0')
+        localStorage.removeItem('record-links');
+      else
+        localStorage.setItem('record-links', '1');
+      asked.delete('record');
+      const rest = asked.toString();
+      history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+    }
+    recordAsked = localStorage.getItem('record-links') === '1';
+  } catch (error) { /* no storage: no recorder */ }
+  if (recordAsked) {
+    const recordLinks = { game: document.getElementById('record-game'), window: document.getElementById('record-window') };
+    const labels = { game: 'Record game', window: 'Record window' };
+    let recorder = null, ticking = 0;
+    const finish = async () => {
+      clearInterval(ticking);
+      const made = await recorder.stop();
+      for (const kind in recordLinks) {
+        recordLinks[kind].hidden = false;
+        recordLinks[kind].textContent = labels[kind];
+      }
+      if (!made)
+        return;
+      Module.lastRecording = made.blob;
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(made.blob);
+      link.download = made.name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    };
+    document.addEventListener('keydown', (event) => {
+      if (event.ctrlKey && event.altKey && event.code === 'KeyR' && recorder && recorder.recording()) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        finish();
+      }
+    }, true);
+    for (const kind in recordLinks) {
+      recordLinks[kind].hidden = false;
+      recordLinks[kind].addEventListener('click', async () => {
+        if (!recorder)
+          recorder = (await import('./demo/record.js')).makeRecorder(Module, stageCanvas);
+        if (recorder.recording())
+          return finish();
+        try {
+          const begun = await recorder.start(kind);
+          recorder.onEnded(finish);
+          for (const other in recordLinks)
+            recordLinks[other].hidden = other !== kind || kind === 'window';
+          const show = () => {
+            const s = recorder.seconds();
+            recordLinks[kind].textContent = 'Stop recording ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') +
+              (begun.sound ? '' : ' (no sound yet: start it once the menu is up)');
+          };
+          show();
+          ticking = setInterval(show, 500);
+          stageCanvas.focus();
+        } catch (error) {
+          recordLinks[kind].textContent = labels[kind] + ' (' + (error && error.message || error) + ')';
+        }
+      });
+    }
   }
   const fullscreenToggle = document.getElementById('fullscreen-toggle');
   if (document.documentElement.requestFullscreen) {

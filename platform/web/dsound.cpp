@@ -46,6 +46,10 @@ EM_JS(int, WebAudioStart, (void), {
         return 0;
     var context = new AudioContextType();
     Module.webAudio.context = context;
+    // Every voice leaves through one node, so that the page's recorder
+    // (demo/record.js) can take the game's sound there.
+    Module.webAudio.output = context.createGain();
+    Module.webAudio.output.connect(context.destination);
     if (typeof document !== 'undefined') {
         var resume = function() {
             if (context.state !== 'running')
@@ -117,7 +121,7 @@ EM_JS(int, WebAudioPlay, (int id, int loop, double offset, double gain, double p
         last = panner;
     }
     source.connect(gainNode);
-    last.connect(context.destination);
+    last.connect(audio.output);
     voice = {source : source, gain : gainNode, panner : panner, start : context.currentTime, offset : offset,
              rate : rate, playing : true};
     source.onended = function() {
