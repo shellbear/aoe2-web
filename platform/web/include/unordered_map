@@ -1,0 +1,8 @@
+// unordered_map: the browser's std::unordered_map and unordered_multimap are
+// the game's compiler library's (msvc_xhash.h), not libc++'s, so that hash
+// tables visit their elements in the game's order. This header stands in
+// front of libc++'s of the same name (platform/web/include is searched first).
+
+#pragma once
+
+#include "msvc_xhash.h"

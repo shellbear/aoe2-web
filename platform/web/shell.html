@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The game's code, fetched while the page chooses its files and fetches
+     the start's (demo/preload.js): the script then finds both at hand. -->
+<link rel="preload" href="index.js" as="script">
+<link rel="preload" href="index.wasm" as="fetch" type="application/wasm" crossorigin>
+<title>Skirmish</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #110f0c; --fg: #e9dfcc; --dim: #9d917c; --warn: #e2ac48; --bad: #ef6b6b;
+    --card: #1c1813; --card-2: #241f18; --line: #463a29; --gold: #d9a441; --gold-2: #f0c46a; --ink: #1a140b;
+    --serif: Georgia, 'Iowan Old Style', 'Palatino Linotype', Palatino, serif;
+    --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.45 ui-monospace, Menlo, monospace; }
+  main { margin: 0 auto; padding: 8px 16px; }
+  [hidden] { display: none !important; }
+  /* The game sets the canvas's pixel size to its window's (1366 x 768); the
+     page scales it, keeping its shape (--aspect, set by the script below),
+     to the largest size the browser's window shows whole: as wide as the
+     window, or as high as it less the lines below the game (92px). The
+     lines keep the game's width. */
+  #game { width: min(100%, max(480px, calc((100vh - 92px) * var(--aspect, 1.7786)))); margin: 0 auto; }
+  .stage { position: relative; }
+  canvas { display: block; width: 100%; height: auto; background: #000; outline: none; }
+  /* The loading notice over the canvas (demo/preload.js): while the
+     start's files are fetched, and until the game has painted. */
+  #boot { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #boot .box { min-width: 280px; text-align: center; color: var(--fg); font: 16px/1.4 var(--serif); }
+  #boot progress { display: block; width: 100%; height: 6px; margin-top: 12px; accent-color: var(--gold); }
+  /* While the game starts, its code keeps the page's own thread: a bar
+     moved by a transform alone goes on moving (the browser animates it
+     off that thread), so the page does not look stopped. */
+  #boot .busy { display: block; height: 6px; margin-top: 12px; overflow: hidden; background: #3a3226; border-radius: 3px; }
+  #boot .busy::before { content: ''; display: block; width: 40%; height: 100%; background: var(--gold); border-radius: 3px;
+                        will-change: transform; animation: boot-slide 1.1s linear infinite; }
+  @keyframes boot-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  /* Full screen (the button, or the browser's own): the game alone, as
+     large as the screen shows it whole, centred on black. */
+  :root:fullscreen body { background: #000; }
+  :root:fullscreen main { padding: 0; min-height: 100vh; display: flex; align-items: center; }
+  :root:fullscreen #game { width: min(100vw, calc(100vh * var(--aspect, 1.7786))); }
+  :root:fullscreen #status-row, :root:fullscreen #source-bar, :root:fullscreen #debug { display: none !important; }
+  #status { margin: 12px 0 8px; color: var(--warn); }
+  #status.stopped { color: var(--bad); }
+  #launch { margin: 0 0 8px; color: var(--dim); }
+  #log { white-space: pre-wrap; color: var(--dim); max-height: 40vh; overflow: auto; }
+  #status-row { display: flex; gap: 16px; align-items: baseline; margin: 12px 0 8px; }
+  #status-row #status { margin: 0; }
+  #debug-toggle, #fullscreen-toggle { background: none; border: 0; padding: 0; color: var(--dim); font: inherit;
+                  text-decoration: underline; cursor: pointer; }
+  #fullscreen-toggle { margin-left: auto; }
+
+  #source-bar { margin: 8px 0 0; color: var(--dim); }
+  #source-bar a { color: var(--gold-2); }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--gold-2); outline-offset: 2px; }
+</style>
+<!-- The loading card's look (platform/web/demo/front.js). -->
+<link rel="stylesheet" href="demo/front.css">
+</head>
+<body>
+<main>
+  <!-- The loading card (platform/web/demo/front.js, demo/front.css): only
+       while the demo is being made, when the trial's installer is needed,
+       or while the player's own folder is copied; the game's own main menu
+       is the start screen. -->
+  <section id="front" hidden aria-labelledby="front-title">
+    <div class="card">
+      <h1 id="front-title">Free demo</h1>
+      <p class="lead">Random-map games against the computer on Yucatan, as the Aztecs or the Mayans, made in this
+        browser from the free Age of Empires II: The Conquerors trial.</p>
+      <progress id="front-progress" hidden></progress>
+      <p id="front-status" role="status" aria-live="polite"></p>
+      <button id="front-act" class="act" type="button" hidden>Choose Age2XTrial.exe</button>
+      <hr>
+      <p class="own">Have Age of Empires II HD? <button id="own-add" type="button">Add your own game</button>
+        or drop its folder anywhere on this page to play every civilization and map. It stays in this browser;
+        nothing is uploaded.</p>
+      <p class="fine">An unofficial fan project, not made, endorsed or supported by Microsoft. Age of Empires is a
+        trademark of Microsoft. <span id="hosted-note">No game files are hosted here.</span>
+        <a id="eula" target="_blank" rel="noopener" hidden>Trial licence</a>
+        <a id="buy" href="https://store.steampowered.com/app/221380/" target="_blank" rel="noopener">Buy the game</a></p>
+    </div>
+    <input type="file" id="demo-file" accept=".exe" hidden>
+    <input type="file" id="own-input" webkitdirectory multiple hidden>
+  </section>
+  <div id="drop" hidden><div>Drop to add your game<small>An Age of Empires II HD folder, or the trial's Age2XTrial.exe</small></div></div>
+  <div id="game">
+  <div class="stage">
+    <canvas id="canvas" width="1024" height="768" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+    <div id="boot" hidden><div class="box"><div id="boot-text" role="status">Loading the game…</div>
+      <progress id="boot-progress" value="0"></progress><span id="boot-busy" class="busy" hidden></span></div></div>
+  </div>
+  <div id="status-row">
+    <div id="status">Loading…</div>
+    <!-- The developer's panel (the launcher's form and the log): hidden
+         unless asked for (this button, the ` key, ?debug=1), and opened by
+         itself when the program stops, to show why. -->
+    <button id="fullscreen-toggle" type="button" title="The game on the whole screen (Escape, held, leaves it)" hidden>Full screen</button>
+    <button id="debug-toggle" type="button" title="Show or hide the log (` key)">Show log</button>
+  </div>
+  <div id="debug" hidden>
+  <!-- The launcher (platform/web/launcher.cpp, docs/web-assets.md): reloads
+       the page with ?launch=skirmish, which skips to a random-map game. -->
+  <form id="launch" method="get">
+    <input type="hidden" name="launch" value="skirmish">
+    Skirmish: players <select name="players"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>
+    civilizations <input name="civs" value="15,16" size="8" title="old numbers: 15 Aztecs, 16 Mayans">
+    map <input name="map" value="27" size="3" title="map type: 27 Yucatan">
+    difficulty <select name="difficulty"><option value="0">Hardest</option><option value="1">Hard</option>
+      <option value="2">Moderate</option><option value="3">Standard</option><option value="4" selected>Easiest</option></select>
+    data set <select name="dataset"><option value="0">Original Game</option><option value="1">Expansions</option></select>
+    <button>Start</button>
+  </form>
+  <div id="log"></div>
+  </div>
+  <div id="source-bar" hidden></div>
+  </div>
+</main>
+<script>
+  const statusLine = document.getElementById('status');
+  const debugPanel = document.getElementById('debug'), debugToggle = document.getElementById('debug-toggle');
+  function showDebug(show) {
+    debugPanel.hidden = !show;
+    debugToggle.textContent = show ? 'Hide log' : 'Show log';
+  }
+  showDebug(['', '1'].includes(new URLSearchParams(location.search).get('debug')));
+  debugToggle.addEventListener('click', () => showDebug(debugPanel.hidden));
+  document.addEventListener('keydown', (event) => {
+    if (event.code === 'Backquote' && !event.ctrlKey && !event.metaKey && !event.altKey)
+      showDebug(debugPanel.hidden);
+  });
+  // The canvas's shape for the page's scaling (the game sets its pixel
+  // size), and the full screen button: the whole page goes full screen (the
+  // text boxes the game shows are elements of the body, over the canvas),
+  // and where the browser can, Escape stays the game's key there (held, it
+  // still leaves full screen).
+  const stageCanvas = document.getElementById('canvas');
+  function setAspect() {
+    if (stageCanvas.width > 0 && stageCanvas.height > 0)
+      document.documentElement.style.setProperty('--aspect', (stageCanvas.width / stageCanvas.height).toFixed(4));
+  }
+  new MutationObserver(setAspect).observe(stageCanvas, { attributes: true, attributeFilter: ['width', 'height'] });
+  setAspect();
+  const fullscreenToggle = document.getElementById('fullscreen-toggle');
+  if (document.documentElement.requestFullscreen) {
+    fullscreenToggle.hidden = false;
+    fullscreenToggle.addEventListener('click', () => {
+      document.documentElement.requestFullscreen().then(() => {
+        if (navigator.keyboard && navigator.keyboard.lock)
+          navigator.keyboard.lock(['Escape']).catch(() => {});
+        stageCanvas.focus();
+      }).catch(() => {});
+    });
+  }
+  const log = document.getElementById('log');
+  // A line is appended as its own text node and the log scrolled once a
+  // frame: `textContent +=` and a scroll per line grew with the log's length
+  // (a replay checking sync every turn ran about 75 times slower).
+  let scrollPending = false;
+  function write(text) {
+    log.append(text + '\n');
+    if (!scrollPending) {
+      scrollPending = true;
+      requestAnimationFrame(() => { scrollPending = false; log.scrollTop = log.scrollHeight; });
+    }
+    // The game's start is over at its last line (the purchases' check,
+    // after Game::setup): the loading notice waits for it (demo/preload.js).
+    if (!Module.gameReady && text.includes('dlc3 bought')) {
+      Module.gameReady = performance.now();
+      if (Module.gameScriptAt)
+        log.append('start: the game was up ' + ((Module.gameReady - Module.gameScriptAt) / 1000).toFixed(1) +
+                   ' s after its script (' + (((Module.gameRunAt || Module.gameReady) - Module.gameScriptAt) / 1000).toFixed(1) +
+                   ' s to fetch and compile it, ' + ((Module.gameReady - (Module.gameRunAt || Module.gameReady)) / 1000).toFixed(1) +
+                   ' s for the game\'s own start)\n');
+    }
+    // A function that is not reconstructed yet stops the run here.
+    const missing = /missing function: (.*)/.exec(text);
+    if (missing && !/its option is left out/.test(text)) {
+      const placeholder = /FUN_[0-9a-f]{8}/.exec(missing[1]);
+      statusLine.textContent = 'Stopped at ' + (placeholder ? placeholder[0] : missing[1]) + ': not reconstructed yet';
+      statusLine.className = 'stopped';
+      showDebug(true);
+    }
+  }
+  var Module = {
+    canvas: document.getElementById('canvas'),
+    print: write,
+    printErr: write,
+    onRuntimeInitialized() { Module.gameRunAt = performance.now(); statusLine.textContent = 'Running'; },
+    onExit(code) {
+      Module.webStopped = true;
+      if (statusLine.className !== 'stopped') statusLine.textContent = 'Exited with ' + code;
+      showDebug(true);
+    },
+    onAbort(reason) {
+      Module.webStopped = true;
+      write('abort: ' + reason);
+      if (statusLine.className !== 'stopped') {
+        statusLine.textContent = 'Stopped: ' + reason;
+        statusLine.className = 'stopped';
+      }
+      showDebug(true);
+    },
+  };
+  // While a game is on (Module.inGame, platform/web/prefetch.cpp), the
+  // browser asks before the tab is closed, loaded again or left: its own
+  // question, which a page may only ask for, not word.
+  addEventListener('beforeunload', (event) => {
+    if (Module.inGame && !Module.webStopped) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  });
+  // The game's script (emcc's, in the template below) runs once the page has
+  // its source: the server's files, by default, or the player's own or the
+  // demo's from the page's IndexedDB (platform/web/demo/source.js, which sets
+  // Module.dataSource for platform/web/files.cpp).
+  // A site that names files to fetch ahead (demo/preload.json; demo/preload.js)
+  // has the start's fetched first, with a notice, and a game's behind the
+  // running game.
+  async function startGame() {
+    if (startGame.done)
+      return;
+    startGame.done = true;
+    document.getElementById('game').hidden = false;
+    let afterStart = () => {};
+    try {
+      afterStart = await (await import('./demo/preload.js')).preloadBoot(Module, write);
+    } catch (error) {
+      write('preload: ' + error);
+    }
+    const whenRunning = Module.onRuntimeInitialized;
+    Module.onRuntimeInitialized = () => { whenRunning(); afterStart(); };
+    Module.gameScriptAt = performance.now();
+    for (const original of document.getElementById('game-script').content.querySelectorAll('script')) {
+      const script = document.createElement('script');
+      for (const attribute of original.attributes)
+        script.setAttribute(attribute.name, attribute.value);
+      script.text = original.text;
+      document.body.append(script);
+    }
+  }
+  import('./demo/source.js').then((source) => source.choose(Module, startGame, write)).catch((error) => {
+    write('source: ' + error + '; the server\'s files');
+    startGame();
+  });
+</script>
+<template id="game-script">{{{ SCRIPT }}}</template>
+</body>
+</html>

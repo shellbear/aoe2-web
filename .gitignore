@@ -1,0 +1,13 @@
+# Your own copy of the game: never committed.
+/game/
+
+# What the build and the packing write.
+/build/
+/analysis/
+
+__pycache__/
+*.pyc
+.DS_Store
+
+# The mark of the script that wrote this copy.
+.public-copy

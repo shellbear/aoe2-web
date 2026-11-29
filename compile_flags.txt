@@ -1,0 +1,9 @@
+-xc++
+-std=c++14
+-fms-extensions
+-Wno-ignored-attributes
+-Iplatform/web/include
+-Iplatform/include
+-Isrc
+-include
+platform/web/include/msvc.h

@@ -1,0 +1,124 @@
+// algorithm: libc++'s, but with the game's compiler library's
+// std::random_shuffle (MSVC 14.15's <algorithm> and the _Rng_from_urng of its
+// <xutility>, the code the executable has inlined at 0x603130 and 0x737ba0),
+// so that a shuffle draws the same values of the C library's rand() in the
+// same order as the Windows game, and puts the elements in the same places.
+// libc++'s random_shuffle takes the values another way. rand() itself is the
+// game's C runtime's (platform/web/crt.cpp). This header stands in front of
+// libc++'s of the same name (platform/web/include is searched first).
+//
+// libc++ declares its random_shuffle in <__algorithm/shuffle.h>, which only
+// <algorithm> includes: it is renamed while it is read, so that the
+// declarations below take the name.
+
+#pragma once
+
+#if defined(_LIBCPP___ALGORITHM_SHUFFLE_H)
+#error "libc++'s random_shuffle was read before platform/web/include/algorithm"
+#endif
+
+#define random_shuffle _Libcpp_random_shuffle_unused
+#include_next <algorithm>
+#undef random_shuffle
+
+#include <iterator>
+#include <stdlib.h>
+#include <type_traits>
+#include <utility>
+
+namespace std {
+
+// MSVC's _Rng_from_urng: a uniform value of [0, index) from a generator of
+// [min, max], taking as many draws as the range needs and drawing again when
+// the value would be biased.
+template <class _Diff, class _Urng>
+class _Msvc_rng_from_urng {
+public:
+    typedef typename make_unsigned<_Diff>::type _Ty0;
+    typedef typename _Urng::result_type _Ty1;
+    typedef typename conditional<sizeof(_Ty1) < sizeof(_Ty0), _Ty0, _Ty1>::type _Udiff;
+
+    explicit _Msvc_rng_from_urng(_Urng &func) : _Ref(func), _Bits(8 * sizeof(_Udiff)), _Bmask(_Udiff(-1))
+    {
+        for (; (_Urng::max)() - (_Urng::min)() < _Bmask; _Bmask >>= 1)
+            --_Bits;
+    }
+
+    _Diff operator()(_Diff index)
+    {
+        for (;;) {
+            _Udiff ret = 0;
+            _Udiff mask = 0;
+            while (mask < _Udiff(index - 1)) {
+                ret <<= _Bits - 1;
+                ret <<= 1;
+                ret |= _Get_bits();
+                mask <<= _Bits - 1;
+                mask <<= 1;
+                mask |= _Bmask;
+            }
+            if (ret / index < mask / index || mask % index == _Udiff(index - 1))
+                return static_cast<_Diff>(ret % index);
+        }
+    }
+
+    _Msvc_rng_from_urng(const _Msvc_rng_from_urng &) = delete;
+    _Msvc_rng_from_urng &operator=(const _Msvc_rng_from_urng &) = delete;
+
+private:
+    _Udiff _Get_bits()
+    {
+        for (;;) {
+            _Udiff value = _Ref() - (_Urng::min)();
+            if (value <= _Bmask)
+                return value;
+        }
+    }
+
+    _Urng &_Ref;
+    size_t _Bits;
+    _Udiff _Bmask;
+};
+
+// MSVC's _Random_shuffle1: each element from the second on swapped with one
+// of those before it or itself (not swapped with itself).
+template <class _RanIt, class _RngFn>
+inline void _Msvc_random_shuffle1(_RanIt first, _RanIt last, _RngFn &rngFunc)
+{
+    if (first == last)
+        return;
+    typedef typename iterator_traits<_RanIt>::difference_type _Diff;
+    _RanIt target = first;
+    _Diff targetIndex = 1;
+    for (; ++target != last; ++targetIndex) {
+        _Diff offset = rngFunc(static_cast<_Diff>(targetIndex + 1));
+        if (offset != targetIndex)
+            iter_swap(target, first + offset);
+    }
+}
+
+// MSVC's _Rand_urng_from_func: rand() as a generator of [0, 0x7fff] (the
+// game's RAND_MAX).
+struct _Msvc_rand_urng_from_func {
+    typedef unsigned int result_type;
+    static result_type(min)() { return 0; }
+    static result_type(max)() { return 0x7fff; }
+    result_type operator()() { return static_cast<result_type>(::rand()); }
+};
+
+template <class _RanIt, class _RngFn>
+inline void random_shuffle(_RanIt first, _RanIt last, _RngFn &&rngFunc)
+{
+    _Msvc_random_shuffle1(first, last, rngFunc);
+}
+
+// What std::shuffle(first, last, _Rand_urng_from_func) does in MSVC.
+template <class _RanIt>
+inline void random_shuffle(_RanIt first, _RanIt last)
+{
+    _Msvc_rand_urng_from_func func;
+    _Msvc_rng_from_urng<typename iterator_traits<_RanIt>::difference_type, _Msvc_rand_urng_from_func> rngFunc(func);
+    _Msvc_random_shuffle1(first, last, rngFunc);
+}
+
+} // namespace std

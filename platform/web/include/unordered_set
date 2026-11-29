@@ -1,0 +1,6 @@
+// unordered_set: the browser's std::unordered_set is the game's compiler
+// library's (msvc_xhash.h), not libc++'s; see unordered_map.
+
+#pragma once
+
+#include "msvc_xhash.h"
