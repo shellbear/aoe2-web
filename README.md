@@ -12,6 +12,17 @@ own copy.
 > pictures, no sounds, no executable. To run it you need your own copy of the
 > game. Not for commercial use. See [NOTICE.md](NOTICE.md).
 
+**Try it:** [https://shellbear.me/aoe2/](https://shellbear.me/aoe2/) runs the free trial of the game's expansion
+in your browser, and takes your own copy for the full game.
+
+| | | |
+|---|---|---|
+| ![The start of a game](docs/images/game.png) | ![A town in winter](docs/images/feudal.png) | ![The technology tree](docs/images/techtree.png) |
+
+*The browser build running with a player's own copy of the game. The game
+and its art are Microsoft's; the pictures are here to show what the code
+does.*
+
 ## You need your own copy of the game
 
 This repository holds no game data. To build and play you need *Age of

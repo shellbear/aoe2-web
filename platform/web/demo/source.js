@@ -453,12 +453,25 @@ export async function choose(Module, startGame, write) {
     write('source: ' + kind + ', ' + records.length + ' stored files' +
           (server.length ? ' over the server\'s ' + server.length : ''));
     bar.hidden = false;
+    // The line's last link, on a site that names where its source code is.
+    const sourceLink = () => {
+      const a = document.createElement('a');
+      a.href = config.sourceUrl;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = 'Source code';
+      return a;
+    };
     if (kind === 'own' && config.ownOnly) {
       bar.replaceChildren('Your own game, from this browser\'s storage: an unofficial fan project, not made, ' +
         'endorsed or supported by Microsoft. ', link('Choose the folder again', () => ui.pickOwn()));
+      if (config.sourceUrl)
+        bar.append(' · ', sourceLink());
     } else if (kind === 'own') {
       bar.replaceChildren('Your own game, from this browser\'s storage. ',
         link('Play the free demo instead', async () => { await setSetting(db, 'source', 'demo'); reloadWith('demo'); }));
+      if (config.sourceUrl)
+        bar.append(' · ', sourceLink());
     } else {
       Module.demoMode = true;
       watchOwnSign(Module, (path) => Module.dataSource.url(path), () => ui.pickOwn(),
@@ -477,8 +490,12 @@ export async function choose(Module, startGame, write) {
       const buy = document.createElement('a');
       buy.href = config.buyUrl || 'https://store.steampowered.com/app/221380/';
       buy.target = '_blank';
-      buy.textContent = 'Buy the game';
+      // The HD Edition: the one this page plays from a player's own folder
+      // (the store calls it retired; the Definitive Edition's files are others).
+      buy.textContent = 'Buy the HD Edition';
       fine.append(' · ', buy);
+      if (config.sourceUrl)
+        fine.append(' · ', sourceLink());
       bar.replaceChildren(fine);
       if (direct)
         window.__launch = withinLimits(Object.assign({}, config.demoLaunch || {}, fromQuery(query)), fixed);

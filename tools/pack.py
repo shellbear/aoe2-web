@@ -75,6 +75,8 @@ def main():
                                                                  "behind the game")
     parser.add_argument("--fetch-game", action="store_true", help="the full kind: the page fetches what a game's "
                                                                   "civilizations use, when it begins")
+    parser.add_argument("--installer-url", help="the demo kind: where the installer is hosted, when the site's host "
+                                                "limits a file's size (the folder then does not hold it)")
     parser.add_argument("--source-url", help="the demo kind: the address of the source code, for a sign in the "
                                              "main menu")
     parser.add_argument("--source-icon", help="the demo kind, with --source-url: a PNG picture for the sign")
@@ -93,8 +95,9 @@ def main():
                        stdout=subprocess.DEVNULL)
     site = os.path.join(ROOT, "tools", "demo", "make_site.py")
     options = {"demo": ["--installer", args.installer] + (["--source-url", args.source_url] if args.source_url else [])
-                       + (["--source-icon", args.source_icon] if args.source_icon else []),
-               "own": ["--own"],
+                       + (["--source-icon", args.source_icon] if args.source_icon else [])
+                       + (["--installer-url", args.installer_url] if args.installer_url else []),
+               "own": ["--own"] + (["--source-url", args.source_url] if args.source_url else []),
                "full": ["--game", args.game] + (["--lean"] if args.lean else [])
                        + (["--fetch-all"] if args.fetch_all else [])
                        + (["--fetch-game"] if args.fetch_game else [])}

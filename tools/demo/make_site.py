@@ -271,9 +271,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("out")
     parser.add_argument("--installer", help="the trial's Age2XTrial.exe, hosted unmodified")
+    parser.add_argument("--installer-url", help="with --installer: where the installer is hosted instead (a host "
+                                                "whose files are limited in size keeps it elsewhere, whole and "
+                                                "unmodified, next to its EULA); the folder then does not hold it")
     parser.add_argument("--own", action="store_true", help="a site for each player's own game: it asks for their folder")
-    parser.add_argument("--source-url", help="where the site's source code is: the demo's main menu gets a sign "
-                                             "that opens it")
+    parser.add_argument("--source-url", help="where the site's source code is: the line under the game gets a "
+                                             "link to it, and the demo's main menu a sign that opens it")
     parser.add_argument("--source-icon", help="with --source-url: a PNG picture of your own choosing for the sign "
                                               "(a host's published logo, say), in place of the code marks")
     parser.add_argument("--game", help="an Age of Empires II HD folder (or its resources folder): the full game, "
@@ -346,8 +349,11 @@ def main():
         site["noCampaigns"] = True      # the main menu's campaign button is hidden
     if args.own:
         site["ownOnly"] = True
+    if args.installer_url and not args.installer:
+        sys.exit("--installer-url goes with --installer (the same file, for its licence's text)")
     if args.installer:
-        shutil.copyfile(args.installer, os.path.join(out, "demo", INSTALLER))
+        if not args.installer_url:
+            shutil.copyfile(args.installer, os.path.join(out, "demo", INSTALLER))
         subprocess.run(["node", "--input-type=module", "-e", EULA_SCRIPT,
                         os.path.join(ROOT, "platform", "web", "demo", "unpack.js"),
                         args.installer, os.path.join(out, "demo", EULA)], check=True)
@@ -356,7 +362,7 @@ def main():
             eula = rtf_text(f.read())
         with open(os.path.join(out, "demo", EULA_TEXT), "w", encoding="utf-8") as f:
             f.write(eula)
-        site.update({"autoDemo": True, "installerUrl": "demo/" + INSTALLER,
+        site.update({"autoDemo": True, "installerUrl": args.installer_url or "demo/" + INSTALLER,
                      "eulaUrl": "demo/" + EULA_TEXT, "installerHosted": True})
     if args.source_icon and not args.source_url:
         sys.exit("--source-icon goes with --source-url")
@@ -399,7 +405,12 @@ def main():
             ahead["all"] = True     # then every other file, behind the game (preload.js)
     with open(os.path.join(out, "demo", "preload.json"), "w") as f:
         json.dump(ahead, f, separators=(",", ":"))
-    scrub(out, [args.source_url] if args.source_url else [])
+    # A path the site does not have is answered as not found: a host that
+    # has no such page answers with the front page instead (Cloudflare
+    # Pages), and the page would take that for a file.
+    with open(os.path.join(out, "404.html"), "w") as f:
+        f.write("<!doctype html><meta charset=\"utf-8\"><title>Not found</title><p>Not found.</p>\n")
+    scrub(out, [text for text in (args.source_url, args.installer_url) if text])
     if game:
         print("wrote %s: the page and the game's %d files%s, for your own use (not a public address)"
               % (out, len(files), " (%d MB of campaign, credits and history files left out)" % (left_out // 1000000)
