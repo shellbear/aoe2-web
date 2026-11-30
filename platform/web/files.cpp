@@ -411,10 +411,21 @@ EM_JS(int, WebLogMissing, (void), {
     return Module.logMissing ? 1 : 0;
 });
 
+// The first files asked for and not there, kept for the graphics check
+// (webgl.js), which names those a palette could be.
+EM_JS(void, WebKeepMissing, (const char *name), {
+    var list = Module.missingFiles = Module.missingFiles || [];
+    if (list.length < 400)
+        list.push(UTF8ToString(name));
+});
+
 static void NoteMissing(const char *name, bool reading)
 {
-    if (reading && errno == ENOENT && WebLogMissing())
-        printf("missing: %s\n", name);
+    if (reading && errno == ENOENT) {
+        WebKeepMissing(name);
+        if (WebLogMissing())
+            printf("missing: %s\n", name);
+    }
 }
 
 HANDLE WINAPI CreateFileA(LPCSTR name, DWORD access, DWORD, LPSECURITY_ATTRIBUTES, DWORD disposition, DWORD,
@@ -960,6 +971,7 @@ extern "C" FILE *__wrap_fopen(const char *path, const char *mode)
 // clang-format off
 EM_JS(void, MakeDataFiles, (const char *program), {
         var mounted = UTF8ToString(program) + '/resources';
+        Module.resourcesRoot = mounted;     // webgl.js's graphics check reads the palette files there
         var node = typeof process === 'object' && process.versions && process.versions.node;
         // The list of the data files: under Node, what game/resources holds;
         // in a browser, files.json, fetched before anything else runs.

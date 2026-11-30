@@ -487,6 +487,98 @@ addToLibrary({
             if (typeof Module['pointerLook'] === 'function')
                 Module['pointerLook']();
         },
+
+        // A check of what the game's colours come from, written once to the
+        // page's log a few seconds into the first game ("graphics check:"
+        // lines): the browser and its graphics, the errors WebGL has kept,
+        // the palette files as the game read them, and the palette texture
+        // read back. A player whose sprites come out black (the palette's
+        // colours all black) sends these lines, and they say whether the
+        // files, the texture or the drawing is at fault.
+        check: function() {
+            var gl = WebGL.gl;
+            var say = function(text) { out('graphics check: ' + text); };
+            try {
+                say(navigator.userAgent);
+                var info = gl.getExtension('WEBGL_debug_renderer_info');
+                say(gl.getParameter(gl.VERSION) + '; ' +
+                    (info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)));
+                var names = {};
+                names[gl.INVALID_ENUM] = 'INVALID_ENUM'; names[gl.INVALID_VALUE] = 'INVALID_VALUE';
+                names[gl.INVALID_OPERATION] = 'INVALID_OPERATION'; names[gl.OUT_OF_MEMORY] = 'OUT_OF_MEMORY';
+                names[gl.INVALID_FRAMEBUFFER_OPERATION] = 'INVALID_FRAMEBUFFER_OPERATION';
+                names[gl.CONTEXT_LOST_WEBGL] = 'CONTEXT_LOST';
+                var errors = [];
+                for (var e = gl.getError(), n = 0; e !== gl.NO_ERROR && n < 8; e = gl.getError(), n++)
+                    errors.push(names[e] || e);
+                say('WebGL errors so far: ' + (errors.join(', ') || 'none'));
+                // The palette files, as the game's own reads see them.
+                var root = Module.resourcesRoot;
+                var files = ['_common/drs/interface/50500.bina'];
+                try {
+                    FS.readdir(root + '/_common/dat').forEach(function(name) {
+                        if (/\.pal$/i.test(name)) files.push('_common/dat/' + name);
+                    });
+                } catch (error) { say('no _common/dat folder: ' + error); }
+                files.forEach(function(path) {
+                    try {
+                        var bytes = FS.readFile(root + '/' + path);
+                        var sum = 0, lines = 0;
+                        for (var i = 0; i < bytes.length; i++) {
+                            sum = (sum + bytes[i] * (i % 251 + 1)) >>> 0;
+                            if (bytes[i] === 10) lines++;
+                        }
+                        var head = '';
+                        for (var j = 0; j < Math.min(20, bytes.length); j++)
+                            head += bytes[j] >= 32 && bytes[j] < 127 ? String.fromCharCode(bytes[j]) : '\\x' + ('0' + bytes[j].toString(16)).slice(-2);
+                        say(path + ': ' + bytes.length + ' bytes, ' + lines + ' lines, sum ' + sum.toString(16) + ', starts "' + head + '"');
+                    } catch (error) { say(path + ': NOT READ (' + error + ')'); }
+                });
+                // The palette texture (256 by 16: the game's palette, then the
+                // players'), read back from the graphics card.
+                var found = 0;
+                Object.keys(WebGL.textures).forEach(function(id) {
+                    var entry = WebGL.textures[id];
+                    if (entry.width !== 256 || entry.height !== 16 || entry.alphaOnly)
+                        return;
+                    found++;
+                    var before = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+                    var framebuffer = gl.createFramebuffer();
+                    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+                    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, entry.texture, 0);
+                    var pixels = new Uint8Array(256 * 16 * 4);
+                    var complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+                    if (complete)
+                        gl.readPixels(0, 0, 256, 16, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+                    gl.bindFramebuffer(gl.FRAMEBUFFER, before);
+                    gl.deleteFramebuffer(framebuffer);
+                    if (!complete) { say('palette texture ' + id + ': could not be read back'); return; }
+                    var rows = [];
+                    for (var row = 0; row < 16; row++) {
+                        var lit = 0;
+                        for (var x = 0; x < 256; x++) {
+                            var at = (row * 256 + x) * 4;
+                            if (pixels[at] || pixels[at + 1] || pixels[at + 2]) lit++;
+                        }
+                        rows.push(lit);
+                    }
+                    var hex = function(x) {
+                        return '#' + [0, 1, 2].map(function(c) { return ('0' + pixels[x * 4 + c].toString(16)).slice(-2); }).join('');
+                    };
+                    say('palette texture ' + id + ': colours that are not black, by row: ' + rows.join(' ') +
+                        '; entries 1, 16, 100, 254 of row 0: ' + [1, 16, 100, 254].map(hex).join(' '));
+                    if (rows[0] < 16)
+                        say('THE PALETTE IS BLACK: every sprite, icon and the small map will be drawn black');
+                });
+                if (!found) say('no palette texture was made');
+                var missing = Module.missingFiles || [];
+                var likely = missing.filter(function(name) { return /\\.(pal|bina|col|icm|dat)$|palette/i.test(name); });
+                say(missing.length + ' files asked for and not found; of a palette\'s or a table\'s kind: ' +
+                    (likely.slice(0, 10).join(', ') || 'none'));
+            } catch (error) {
+                say('failed: ' + error);
+            }
+        },
     },
 
     // Makes the WebGL 2 context of the page's canvas; 0 when there is none.
@@ -805,6 +897,11 @@ addToLibrary({
         var entry = WebGL.textures[id];
         if (!entry || !WebGL.present)
             return;
+        // Once, some frames into the first game: the graphics check.
+        if (Module.inGame && !WebGL.checked && (WebGL.gameFrames = (WebGL.gameFrames || 0) + 1) === 150) {
+            WebGL.checked = true;
+            WebGL.check();
+        }
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         var canvasWidth = gl.drawingBufferWidth, canvasHeight = gl.drawingBufferHeight;
         gl.viewport(0, 0, canvasWidth, canvasHeight);
