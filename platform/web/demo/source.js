@@ -614,8 +614,7 @@ export async function choose(Module, startGame, write) {
     if (config.autoDemo) {
       if (await getSetting(db, 'welcomed'))
         return fetchDemo();
-      ui.setState('welcome', 'The trial (38 MB) is fetched from this site and made ready in your browser. ' +
-        'Nothing is installed, and nothing of yours is sent anywhere.');
+      ui.setState('welcome', 'The trial is a 38 MB download. It is unpacked in your browser and nothing gets installed.');
       write('source: waiting for the player\'s choice');
       return;
     }

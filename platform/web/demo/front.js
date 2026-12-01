@@ -43,8 +43,7 @@ export function createFront({ config, onInstaller, onOwnFiles, onOwnPick, onDown
   // to choose).
   const plain = (on) => front.classList.toggle('plain', !!on && !!config.autoDemo && !config.ownOnly);
   if (config.installerHosted)
-    $('hosted-note').textContent = 'The only game file this site hosts is the free Conquerors trial\'s installer, ' +
-      'unmodified, under its own licence.';
+    $('hosted-note').textContent = 'The only game file hosted here is the Conquerors trial installer, unmodified.';
 
   function say(text, kind) {
     status.textContent = text || '';
@@ -56,9 +55,9 @@ export function createFront({ config, onInstaller, onOwnFiles, onOwnPick, onDown
     if (!config.ownOnly) {
       title.textContent = next === 'welcome' ? 'Before you play' : usual.title;
       lead.textContent = next === 'welcome'
-        ? 'This is an unofficial, non-commercial fan project: the game\'s program rebuilt to run in a browser. ' +
-          'It plays the free trial of Age of Empires II: The Conquerors, which Microsoft published as a demo: ' +
-          'two civilizations, one map, games against the computer.'
+        ? 'Age of Empires II, decompiled and rebuilt to run in the browser. ' +
+          'The demo uses the free Conquerors trial, so you get two civilizations and one map, ' +
+          'against the computer.'
         : usual.lead;
     }
     state = next;
